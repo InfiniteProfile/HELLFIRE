@@ -49,12 +49,18 @@ const EXTRAS={Commander:['scar','horns','war','none'],Engineer:['goggles','goggl
 const SK=['#f1c9a5','#e0a87c','#c68a5e','#a56b43','#7d4c2e','#5a3420','#d9d4cf','#9aa39c'],HC=['#16110f','#3a2417','#6b4a2b','#a8a39b','#d9d5cf','#7a1016','#2a2d3a','#b5651d'],
  EC=['#ff5a1f','#ffcc33','#e8e8f0','#7ad7ff','#ff2a3a','#9be15d'],FR=['40% 40% 48% 48%/34% 34% 66% 66%','46% 46% 40% 40%/40% 40% 60% 60%','34% 34% 50% 50%/30% 30% 70% 70%'],
  BG=[['#3a0a10','#0a0508'],['#2b1a10','#0b0806'],['#1c1c24','#08080b'],['#401208','#0c0605'],['#2a0d22','#08050a']];
+const INT=['maps','siege craft','bells','poison lore','ash gardening','cipher games','old songs','blackened steel'];
+const M=RK.length*3*PLACES.length*AFF.length*INT.length;let MUL2=4999;while(gcd(MUL2,M)!==1)MUL2++;const MINV2=inv(MUL2,M),OFF2=777;
+function attrsOfG(g){let x=g;const interest=INT[x%8];x=Math.floor(x/8);let aff=AFF[x%7];x=Math.floor(x/7);const loc=PLACES[x%9];x=Math.floor(x/9);const ri=x%3;x=Math.floor(x/3);const role=RK[x];
+ return{role,rank:ROLES[role].ranks[ri],loc,aff:role==='Wanderer'?'Unaffiliated':aff,interest}}
+const gOf=id=>(MUL2*Number((BigInt(id)-1n)%BigInt(M))+OFF2)%M;
+const attrHay=g=>{const a=attrsOfG(g);return(a.role+' '+a.rank+' '+a.loc+' '+a.aff+' '+a.interest).toLowerCase()};
 const profCache=new Map();
 function profile(id){
  if(profCache.has(id))return profCache.get(id);
- const r=rng(seed('H'+id)),role=RK[Math.floor(r()*RK.length)],R=ROLES[role],nm=nameOf(id),bg=pick(r,BG);
- const p={id,role,name:nm.name,username:nm.first.toLowerCase()+'_'+BigInt(id).toString(36),rank:pick(r,R.ranks),loc:pick(r,PLACES),aff:role==='Wanderer'?'Unaffiliated':pick(r,AFF),
-  acc:R.c,verified:r()<.07,followers:Math.floor(r()*r()*9000),joined:1200+Math.floor(r()*300),interests:[pick(r,['maps','siege craft','bells','poison lore','ash gardening','cipher games','old songs','blackened steel'])],
+ const r=rng(seed('H'+id)),at=attrsOfG(gOf(id)),role=at.role,R=ROLES[role],nm=nameOf(id),bg=pick(r,BG);
+ const p={id,role,name:nm.name,username:nm.first.toLowerCase()+'_'+BigInt(id).toString(36),rank:at.rank,loc:at.loc,aff:at.aff,
+  acc:R.c,verified:r()<.07,followers:Math.floor(r()*r()*9000),joined:1200+Math.floor(r()*300),interests:[at.interest],
   look:{sk:pick(r,SK),hc:pick(r,HC),ec:pick(r,EC),b1:bg[0],b2:bg[1],fr:pick(r,FR),br:Math.floor(r()*31)-12,m:Math.floor(r()*3),h:pick(r,HAIRS[role]),x:pick(r,EXTRAS[role])}};
  p.bio=`${p.rank} of ${p.aff}, stationed at ${p.loc}. ${pick(r,R.o).replace('{p}',p.loc)}`;
  let _p;Object.defineProperty(p,'posts',{get(){return _p||(_p=makePosts(p,r,R))}});
@@ -89,27 +95,30 @@ function view(id){const p=profile(id);unwatch();
  $('#fo').onclick=()=>{follows.has(id)?follows.delete(id):follows.add(id);store.set('hf_follow',[...follows]);view(id)};
  app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const k=b.dataset.r;reacted.has(k)?reacted.delete(k):reacted.add(k);store.set('hf_react',[...reacted]);view(id)});app.focus({preventScroll:true})}
 /* ---------- search ---------- */
-function paged(ids,head){unwatch();app.innerHTML=head+`<div class="state" role="status">${ids.length} profile(s) found</div><div id="list"></div><div id="sentinel"></div>`;let i=0;
- watch(()=>{if(i>=ids.length){unwatch();return}append(ids.slice(i,i+15).map(x=>card(profile(x))).join(''));i+=15})}
-let sq=null;
-function search(q){q=q.trim();unwatch();sq=null;const head='<p><a href="#/">← Universe</a></p>';
+function paged(src,head,msg){unwatch();const arr=Array.isArray(src);app.innerHTML=head+`<div class="state" role="status">${esc(msg||(arr?src.length+' profile(s) found':'Matches (scroll for more)'))}</div><div id="list"></div><div id="sentinel"></div>`;let i=0,done=false;
+ watch(()=>{if(done)return;const ids=arr?src.slice(i,i+15):src(15);i+=15;if(!ids.length||(arr&&i>=src.length))done=true;if(ids.length)append(ids.map(x=>card(profile(x))).join(''));if(done)unwatch()})}
+const strip=n=>n.replace(/ /g,'');let NAMES2=null;
+function lev(a,b){let p=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]}
+function closest(q){const all=names();NAMES2=NAMES2||all.map(strip);const L=q.length,sc=[];
+ for(let i=0;i<N;i++){const n=NAMES2[i];sc.push({d:Math.min(lev(q,n),lev(q,n.slice(0,L+1))),i})}
+ sc.sort((x,y)=>x.d-y.d||x.i-y.i);return sc.slice(0,30).map(x=>(BigInt((MINV*((x.i-OFF+N)%N))%N)+1n).toString())}
+function attrSource(tokens,nameIds){ // lazy, infinite, ordered by ID; no scanning
+ if(nameIds){let cyc=0;return n=>{const out=[];while(out.length<n&&cyc<400){for(const id of nameIds){const x=(BigInt(id)+BigInt(cyc)*BigInt(N)).toString(),h=attrHay(gOf(x));if(tokens.every(t=>h.includes(t)))out.push(x)}cyc++}return out}}
+ const R=[];for(let g=0;g<M;g++){const h=attrHay(g);if(tokens.every(t=>h.includes(t)))R.push((MINV2*((g-OFF2+M)%M))%M)}
+ R.sort((x,y)=>x-y);if(!R.length)return null;let c=0,i=0;
+ return n=>{const out=[];while(out.length<n){out.push((BigInt(c)*BigInt(M)+BigInt(R[i])+1n).toString());if(++i>=R.length){i=0;c++}}return out}}
+function search(q){q=q.trim();unwatch();const head='<p><a href="#/">← Universe</a></p>';
  if(/^\d+$/.test(q)){const id=BigInt(q).toString();return id==='0'?(app.innerHTML=head+'<div class="state">No profile has ID 0.</div>'):paged([id],head)}
  const um=q.match(/^@?([a-z]+)_([0-9a-z]+)$/i);
  if(um){const id=b36(um[2]);if(id>0n){const p=profile(id.toString());if(p.username.split('_')[0]===um[1].toLowerCase())return paged([p.id],head)}}
- const tokens=q.toLowerCase().replace(/^@/,'').split(/\s+/).filter(Boolean),ids=nameSearch(tokens);
- if(ids.length)return paged(ids,head);
- /* no name matched: rank / place / affiliation / role. Scans automatically in short time slices,
-    pauses after 30 results and resumes by itself as you scroll. */
- app.innerHTML=head+'<div id="list"></div><div id="sentinel"></div><div class="state" id="sst" role="status"></div>';
- sq={tokens,next:1,limit:1000000,found:0,target:30};watch(()=>{if(sq&&sq.paused){sq.paused=false;sq.target=sq.found+30;scan(sq)}});scan(sq)}
-function scan(s){if(sq!==s||!$('#list'))return;const t0=performance.now(),st=$('#sst');let h='';
- while(s.next<=s.limit&&s.found<s.target&&performance.now()-t0<12){const p=profile(String(s.next++)),hay=[p.rank,p.loc,p.aff,p.role,p.interests[0]].join(' ').toLowerCase();if(s.tokens.every(t=>hay.includes(t))){s.found++;h+=card(p)}}
- if(h)append(h);
- if(s.next>s.limit){st.textContent=s.found?'Showing all '+s.found+' matches.':'Nothing matches that in the first '+s.limit+' profiles.';return}
- if(s.found>=s.target){s.paused=true;st.textContent=s.found+' matches so far. Scroll for more.';return}
- st.textContent='Searching… '+(s.next-1)+' profiles checked, '+s.found+' found';setTimeout(()=>scan(s),0)}
+ const tokens=q.toLowerCase().replace(/^@/,'').split(/\s+/).filter(Boolean),all=names();
+ let ids=nameSearch(tokens);if(ids.length)return paged(ids,head);
+ const nt=tokens.filter(t=>all.some(n=>n.includes(t))),at=tokens.filter(t=>!nt.includes(t));
+ if(nt.length&&at.length){const base=nameSearch(nt);if(base.length){const src=attrSource(at,base);if(src)return paged(src,head)}}
+ else if(!nt.length){const src=attrSource(tokens);if(src)return paged(src,head)}
+ const cl=closest(tokens.join(''));paged(cl,head,'No exact match for “'+q+'”. Closest names:')}
 function route(){const m=location.hash.match(/^#\/p\/(\d+)$/);m&&m[1]!=='0'?view(BigInt(m[1]).toString()):feed()}
-addEventListener('hashchange',route);let qt;const run=()=>{const v=$('#q').value.trim();if(!v){sq=null;return location.hash==='#/'||!location.hash?feed():(location.hash='#/')}search(v)};
+addEventListener('hashchange',route);let qt;const run=()=>{const v=$('#q').value.trim();if(!v){return location.hash==='#/'||!location.hash?feed():(location.hash='#/')}search(v)};
 $('#sf').onsubmit=e=>{e.preventDefault();clearTimeout(qt);run()};$('#q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(run,150)});route();
 /* ---------- embers ---------- */
 (()=>{const c=$('#embers'),x=c.getContext('2d');if(!x||matchMedia('(prefers-reduced-motion:reduce)').matches)return;let w,h,P=[];
