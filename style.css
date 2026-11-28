@@ -13,8 +13,6 @@ main{max-width:760px;margin:0 auto;padding:16px 14px 80px;outline:0}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 .card h2,.card h3{margin:0;font-size:1.15rem}.card a{color:inherit}
 .row{display:flex;gap:14px;align-items:center}
-.av{flex:none;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font:700 22px sans-serif;color:#fff;background:radial-gradient(circle at 30% 25%,var(--acc),#0b0b0e 85%);border:1px solid var(--acc)}
-.big .av{width:84px;height:84px;font-size:32px}
 .meta{color:var(--mu);font:13px sans-serif;overflow-wrap:anywhere}
 .tag{display:inline-block;font:12px sans-serif;border:1px solid var(--acc);color:#f0c9cc;border-radius:99px;padding:1px 9px;margin:2px 4px 2px 0}
 button{font:600 14px sans-serif;min-height:44px;padding:0 16px;color:var(--tx);background:#1b1b22;border:1px solid var(--edge);border-radius:6px;cursor:pointer}
@@ -23,3 +21,33 @@ button:hover{border-color:var(--acc)}button[aria-pressed=true]{background:var(--
 .state{text-align:center;color:var(--mu);font:14px sans-serif;padding:18px}
 #sentinel{height:1px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* procedural portrait (all CSS, sizes in %) */
+.pt{--s:64px;position:relative;flex:none;width:var(--s);height:var(--s);border-radius:12%;overflow:hidden;background:radial-gradient(circle at 50% 35%,var(--b1),var(--b2) 80%);border:1px solid var(--cl)}
+.big .pt{--s:120px}
+.pt i,.pt b{position:absolute;display:block;font-style:normal}.pt *::before,.pt *::after{position:absolute;content:""}
+.sh{left:8%;bottom:-14%;width:84%;height:44%;border-radius:50% 50% 0 0/70% 70% 0 0;background:linear-gradient(var(--cl),#0a0a0d 95%)}
+.nk{left:41%;top:64%;width:18%;height:20%;background:var(--sk);filter:brightness(.7)}
+.fc{left:27%;top:18%;width:46%;height:52%;background:var(--sk);border-radius:var(--fr);box-shadow:inset -4px -5px 9px #0006,inset 3px 2px 6px #fff2}
+.fc::before,.fc::after{left:-7%;top:42%;width:10%;height:16%;border-radius:50%;background:var(--sk);filter:brightness(.9)}.fc::after{left:auto;right:-7%}
+.ey{top:40%;width:20%;height:9%;border-radius:50%;background:radial-gradient(ellipse,var(--ec) 0 42%,#0b0b0e 48%);box-shadow:0 0 5px var(--ec)}
+.ey.l{left:16%}.ey.r{right:16%}
+.bw{top:29%;width:26%;height:5%;background:var(--hc);border-radius:2px;transform:rotate(var(--br))}.bw.l{left:10%}.bw.r{right:10%;transform:rotate(calc(var(--br) * -1))}
+.ns{left:44%;top:50%;width:12%;height:18%;border-bottom:2px solid #0004;border-radius:0 0 50% 50%}
+.mt{left:32%;top:77%;width:36%;height:6%;border-bottom:2px solid #3a1010;border-radius:0 0 50% 50%}
+[data-m="1"] .mt{border-bottom:0;border-top:2px solid #3a1010;border-radius:50% 50% 0 0;top:80%}
+[data-m="2"] .mt{height:0;border-radius:0;transform:rotate(-8deg)}
+.hb,.hf,.hn,.ex{display:none}
+[data-h=long] .hb{display:block;left:20%;top:12%;width:60%;height:68%;border-radius:45% 45% 25% 25%;background:var(--hc)}
+[data-h=hood] .hb{display:block;left:15%;top:6%;width:70%;height:76%;border-radius:50% 50% 30% 30%;background:var(--cl);filter:brightness(.7)}
+[data-h=short] .hf,[data-h=long] .hf{display:block;left:25%;top:12%;width:50%;height:20%;border-radius:50% 50% 14% 14%/90% 90% 20% 20%;background:var(--hc)}
+[data-h=mohawk] .hf{display:block;left:44%;top:2%;width:12%;height:30%;border-radius:40% 40% 0 0;background:var(--hc)}
+[data-h=hood] .hf{display:block;left:22%;top:13%;width:56%;height:11%;border-radius:50% 50% 0 0;background:var(--cl);filter:brightness(.85)}
+[data-h=helm] .hf{display:block;left:22%;top:9%;width:56%;height:30%;border-radius:50% 50% 8% 8%;background:linear-gradient(#a9aeb6,#3a3d44)}
+[data-h=helm] .hf::after{left:44%;top:70%;width:12%;height:90%;background:#5f646c}
+[data-x=scar] .ex{display:block;left:22%;top:34%;width:3%;height:32%;background:#8a2a2aaa;transform:rotate(18deg);border-radius:2px}
+[data-x=mask] .ex{display:block;left:0;top:54%;width:100%;height:46%;background:#17171c;border-radius:0 0 48% 48%}
+[data-x=war] .ex{display:block;left:6%;top:56%;width:88%;height:6%;background:var(--cl)}
+[data-x=goggles] .ex{display:block;left:2%;top:33%;width:96%;height:22%;border:3px solid #55575d;border-radius:40%;background:#ffb03030}
+[data-x=horns] .hn{display:block;left:20%;top:0;width:60%;height:26%}
+.hn::before{left:-4%;top:0;width:24%;height:100%;background:#1a1416;clip-path:polygon(0 0,100% 100%,15% 100%)}
+.hn::after{right:-4%;top:0;width:24%;height:100%;background:#1a1416;clip-path:polygon(100% 0,85% 100%,0 100%)}

@@ -1,15 +1,37 @@
 'use strict';
-/* HELLFIRE prototype data layer: profiles are generated deterministically from their permanent ID,
-   so IDs/identities persist across refreshes with no stored universe. Follows/reactions use localStorage.
-   This is NOT a production database or shared backend. */
+/* HELLFIRE prototype. Profiles are generated deterministically from their permanent ID (no stored universe).
+   Names are a BIJECTION of IDs, so name -> ID is computed directly (no scanning). Follows/reactions: localStorage only.
+   Portraits are procedural CSS illustrations, not photos. NOT a production database. */
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 function seed(str){let h=2166136261;for(const c of str){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
 function rng(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const pick=(r,a)=>a[Math.floor(r()*a.length)];
-const A=['Va','Ke','Mor','Il','Thar','Sael','Dro','Nyx','Or','Bal','Zer','Cae','Hel','Um','Ry'],B=['zeth','lan','dric','mara','vok','shen','ruun','thos','vael','gorn','ith','kess'],
- C=['of the Ash Gate','Emberborn','the Quiet','Blackwater','of Cinder Reach','Hollowmark','the Younger','Vantollo','Seven-Scars','Dunmere'];
+/* ---------- name space (bijective with IDs) ---------- */
+const A='Va Ke Mor Il Thar Sael Dro Nyx Or Bal Zer Cae Hel Um Ry Kor Ash Vey Lun Tir Gal Pyr Sor Ane Fen Ost Mal Rhe Jun Cor Ibe Tal Quo Ner Dus Hax Eld Wyr Sib Yth'.split(' ');
+const B='zeth lan dric mara vok shen ruun thos vael gorn ith kess mir dun rax lune sel tov bane wick fall reth cael dren hild morn skar pyre lis quor'.split(' ');
+const C=['','of the Ash Gate','Emberborn','the Quiet','Blackwater','of Cinder Reach','Hollowmark','the Younger','Vantollo','Seven-Scars','Dunmere','the Pale','Ironvein','of Kharn','Coldhand','the Lame','Fireward','Gravesong','of the Ninth Furnace','Saltmouth','the Unburnt','Longshadow','of Dross','Hollowbell','the Tallow','Redmantle','Cragborn','the Patient','Smokewright','of Vael Marrow','Ashmere','the Blind','Kettleblack','of the Sunken Foundry','Stillwater','the Penitent','Thornlight','Ninefold','the Forsaken','Cairnwatch'];
+const NA=A.length,NB=B.length,NC=C.length,N=NA*NB*NC,OFF=12345;
+const gcd=(a,b)=>b?gcd(b,a%b):a;let MUL=7919;while(gcd(MUL,N)!==1)MUL++;
+function inv(a,m){let t=0,nt=1,r=m,nr=a%m;while(nr){const q=Math.floor(r/nr);[t,nt]=[nt,t-q*nt];[r,nr]=[nr,r-q*nr]}return(t%m+m)%m}
+const MINV=inv(MUL,N);
+const ROM=[['M',1000],['CM',900],['D',500],['CD',400],['C',100],['XC',90],['L',50],['XL',40],['X',10],['IX',9],['V',5],['IV',4],['I',1]];
+const toRoman=n=>{let s='';for(const[r,v]of ROM)while(n>=v){s+=r;n-=v}return s};
+const fromRoman=s=>{s=s.toUpperCase();for(let n=2;n<4000;n++)if(toRoman(n)===s)return n;return 0};
+const parts=idx=>[Math.floor(idx/(NB*NC)),Math.floor(idx/NC)%NB,idx%NC];
+const nameAt=idx=>{const[a,b,c]=parts(idx);return A[a]+B[b]+(C[c]?' '+C[c]:'')};
+function nameOf(id){const j=BigInt(id)-1n,cyc=j/BigInt(N),k=Number(j%BigInt(N)),idx=(MUL*k+OFF)%N,[a,b]=parts(idx);
+ let name=nameAt(idx);if(cyc>0n)name+=' '+(cyc<4000n?toRoman(Number(cyc)+1):(cyc+1n).toString());return{name,first:A[a]+B[b]}}
+let NAMES=null;const names=()=>NAMES||(NAMES=Array.from({length:N},(_,i)=>nameAt(i).toLowerCase()));
+function nameSearch(tokens){tokens=tokens.slice();let cyc=0,last=tokens[tokens.length-1];
+ if(tokens.length>1&&/^[ivxlcdm]+$/i.test(last)){const n=fromRoman(last);if(n>=2){cyc=n-1;tokens.pop()}}
+ const full=tokens.join(' '),all=names(),items=[];
+ for(let i=0;i<N;i++){const n=all[i];if(!tokens.every(t=>n.includes(t)))continue;
+  items.push({s:n===full?0:n.startsWith(full)?1:n.split(' ').some(w=>w.startsWith(tokens[0]))?2:3,k:(MINV*((i-OFF+N)%N))%N})}
+ items.sort((x,y)=>x.s-y.s||x.k-y.k);const base=BigInt(cyc)*BigInt(N)+1n;return items.map(x=>(BigInt(x.k)+base).toString())}
+const b36=s=>{let v=0n;for(const c of s.toLowerCase())v=v*36n+BigInt(parseInt(c,36));return v};
+/* ---------- roles & content ---------- */
 const PLACES=['Cinderhold','the Obsidian Reach','Vael Marrow','the Ninth Furnace','Ash Cathedral','Gravewind Pass','Saltglass Flats','Fort Kharn','the Sunken Foundry'];
 const AFF=['Crimson Vanguard','Order of the Cold Flame','Ledger Corps','Ashen Cartographers','Free Wardens of Dross','Ninth Furnace Guild','Unaffiliated'];
 const ROLES={
@@ -22,61 +44,70 @@ const ROLES={
  Artist:{c:'#9a4a55',ranks:['Charcoal Painter','Banner-Maker','Street Sculptor'],o:['Drew the market today.','I miss colours.','Soot is a fine pigment, actually.','They asked me to paint a hero.'],m:['I painted the baker of {p} instead, flour on his arms.','ash on wet plaster dries to a quiet grey.','children recognised the sketch of their street and went silent.','a general paid me to leave out the dead, so I left out the general.'],e:['Art is how we keep the lights on inside.','Come see it before the rain.','Unfinished, as ever.','I sign nothing.']},
  Wanderer:{c:'#7d7f88',ranks:['Nameless','Road-Singer','Pilgrim of Nowhere'],o:['Walked all night.','A stranger asked my name; I lied.','No allegiance, no map.','Fire at the crossroads again.'],m:['{p} has a well that answers back, politely.','I trade songs for bread and bread for silence.','the war has been here and gone and nobody told the goats.','someone carved my face on a door in {p}. I have never been there.'],e:['Moving on.','I was never here.','Ask the wind.','Peace is just a very long pause.']}};
 const RK=Object.keys(ROLES);
+const HAIRS={Commander:['helm','short','mohawk','hood'],Engineer:['short','mohawk','bald','long'],Historian:['bald','short','hood','long'],Medic:['hood','short','long','bald'],Scout:['hood','mohawk','short','long'],Archivist:['bald','short','long','hood'],Artist:['long','mohawk','short','long'],Wanderer:['hood','long','bald','short']};
+const EXTRAS={Commander:['scar','horns','war','none'],Engineer:['goggles','goggles','scar','none'],Historian:['none','none','scar','mask'],Medic:['mask','none','none','scar'],Scout:['mask','scar','war','none'],Archivist:['none','goggles','none','mask'],Artist:['war','none','none','scar'],Wanderer:['mask','scar','none','none']};
+const SK=['#f1c9a5','#e0a87c','#c68a5e','#a56b43','#7d4c2e','#5a3420','#d9d4cf','#9aa39c'],HC=['#16110f','#3a2417','#6b4a2b','#a8a39b','#d9d5cf','#7a1016','#2a2d3a','#b5651d'],
+ EC=['#ff5a1f','#ffcc33','#e8e8f0','#7ad7ff','#ff2a3a','#9be15d'],FR=['40% 40% 48% 48%/34% 34% 66% 66%','46% 46% 40% 40%/40% 40% 60% 60%','34% 34% 50% 50%/30% 30% 70% 70%'],
+ BG=[['#3a0a10','#0a0508'],['#2b1a10','#0b0806'],['#1c1c24','#08080b'],['#401208','#0c0605'],['#2a0d22','#08050a']];
 const profCache=new Map();
-function profile(id){ // id: decimal string
+function profile(id){
  if(profCache.has(id))return profCache.get(id);
- const r=rng(seed('H'+id)),role=RK[Math.floor(r()*RK.length)],R=ROLES[role];
- const first=pick(r,A)+pick(r,B),name=first+(r()<.6?' '+pick(r,C):''),
-  p={id,role,name,username:(first.toLowerCase()+'_'+BigInt(id).toString(36)),rank:pick(r,R.ranks),loc:pick(r,PLACES),aff:role==='Wanderer'?'Unaffiliated':pick(r,AFF),
-   acc:R.c,verified:r()<.07,followers:Math.floor(r()*r()*9000),joined:1200+Math.floor(r()*300),interests:[pick(r,['maps','siege craft','bells','poison lore','ash gardening','cipher games','old songs','blackened steel'])]};
+ const r=rng(seed('H'+id)),role=RK[Math.floor(r()*RK.length)],R=ROLES[role],nm=nameOf(id),bg=pick(r,BG);
+ const p={id,role,name:nm.name,username:nm.first.toLowerCase()+'_'+BigInt(id).toString(36),rank:pick(r,R.ranks),loc:pick(r,PLACES),aff:role==='Wanderer'?'Unaffiliated':pick(r,AFF),
+  acc:R.c,verified:r()<.07,followers:Math.floor(r()*r()*9000),joined:1200+Math.floor(r()*300),interests:[pick(r,['maps','siege craft','bells','poison lore','ash gardening','cipher games','old songs','blackened steel'])],
+  look:{sk:pick(r,SK),hc:pick(r,HC),ec:pick(r,EC),b1:bg[0],b2:bg[1],fr:pick(r,FR),br:Math.floor(r()*31)-12,m:Math.floor(r()*3),h:pick(r,HAIRS[role]),x:pick(r,EXTRAS[role])}};
  p.bio=`${p.rank} of ${p.aff}, stationed at ${p.loc}. ${pick(r,R.o).replace('{p}',p.loc)}`;
- let _p;Object.defineProperty(p,'posts',{get(){return _p||(_p=makePosts(p,r,R))}});profCache.set(id,p);if(profCache.size>400)profCache.delete(profCache.keys().next().value);return p}
+ let _p;Object.defineProperty(p,'posts',{get(){return _p||(_p=makePosts(p,r,R))}});
+ profCache.set(id,p);if(profCache.size>500)profCache.delete(profCache.keys().next().value);return p}
 function makePosts(p,r,R){const out=[],used=new Set(),opens=new Set();let a=0;
  while(out.length<5&&a++<40){const o=pick(r,R.o).replace('{p}',p.loc),m=pick(r,R.m).replace('{p}',pick(r,PLACES)),e=pick(r,R.e),t=`${o} ${m} ${e}`;
   if(used.has(t)||opens.has(o))continue;used.add(t);opens.add(o);
-  out.push({id:`${p.id}-${out.length+1}`,author:p.id,username:p.username,name:p.name,text:t,day:1480-out.length*(3+Math.floor(r()*20)),reactions:Math.floor(r()*r()*400)})}
+  out.push({id:`${p.id}-${out.length+1}`,text:t,day:1480-out.length*(3+Math.floor(r()*20)),reactions:Math.floor(r()*r()*400)})}
  return out}
-const seenText=new Set(); /* global duplicate check: skip identical text across profiles */
+/* ---------- procedural CSS portrait ---------- */
+const portrait=p=>{const l=p.look;return`<div class="pt" role="img" aria-label="Portrait of ${esc(p.name)}" data-h="${l.h}" data-x="${l.x}" data-m="${l.m}" style="--sk:${l.sk};--hc:${l.hc};--ec:${l.ec};--b1:${l.b1};--b2:${l.b2};--cl:${p.acc};--fr:${l.fr};--br:${l.br}deg"><i class="hn"></i><i class="sh"></i><i class="nk"></i><i class="hb"></i><i class="fc"><b class="ey l"></b><b class="ey r"></b><b class="bw l"></b><b class="bw r"></b><b class="ns"></b><b class="mt"></b><b class="ex"></b></i><i class="hf"></i></div>`};
 const fmtDay=d=>`Day ${d} of the Cinder Calendar`;
 const follows=new Set(store.get('hf_follow',[])),reacted=new Set(store.get('hf_react',[]));
-const card=(p,big)=>`<article class="card ${big?'big':''}" style="--acc:${p.acc}"><div class="row"><div class="av" aria-hidden="true">${esc(p.name[0])}</div><div><${big?'h1':'h2'}><a href="#/p/${p.id}">${esc(p.name)}</a>${p.verified?' <span title="Verified by the Ledger Corps">✔</span>':''}</${big?'h1':'h2'}>
+const card=(p,big)=>`<article class="card ${big?'big':''}" style="--acc:${p.acc}"><div class="row">${portrait(p)}<div><${big?'h1':'h2'}><a href="#/p/${p.id}">${esc(p.name)}</a>${p.verified?' <span title="Verified by the Ledger Corps">✔</span>':''}</${big?'h1':'h2'}>
 <div class="meta">@${esc(p.username)} · ID ${p.id} · ${esc(p.rank)} · ${esc(p.loc)}</div></div></div><p>${esc(p.bio)}</p><span class="tag">${esc(p.role)}</span><span class="tag">${esc(p.aff)}</span></article>`;
-/* ---- Discovery feed: cursor = next numeric ID, batches of 10, IntersectionObserver ---- */
-let cursor=1n,loading=false,io=null;
-function feed(){app.innerHTML='<div id="list"></div><div id="sentinel"></div><div class="state" id="st" role="status"></div>';cursor=1n;
- io&&io.disconnect();const s=$('#sentinel');
- if('IntersectionObserver'in window){io=new IntersectionObserver(e=>e[0].isIntersecting&&more(),{rootMargin:'900px'});io.observe(s)}else addEventListener('scroll',function f(){if(!$('#sentinel'))return removeEventListener('scroll',f);innerHeight+scrollY>document.body.scrollHeight-900&&more()},{passive:true});more()}
-function more(){if(loading)return;loading=true;const st=$('#st');if(!st){loading=false;return}st.textContent='Summoning more souls…';
- try{const frag=document.createDocumentFragment(),t=document.createElement('template');let h='';for(let i=0;i<10;i++){h+=card(profile(String(cursor++)))}t.innerHTML=h;frag.append(t.content);$('#list').append(frag);st.textContent=''}
- catch(e){st.innerHTML='Failed to load. <button id="rt">Retry</button>';$('#rt').onclick=()=>{loading=false;more()};}
- finally{loading=false}}
-/* ---- Profile view ---- */
-function view(id){const p=profile(id);io&&io.disconnect();
+/* ---------- infinite loading helper (re-observes so a still-visible sentinel keeps loading) ---------- */
+let io=null,scrollFn=null;
+function unwatch(){io&&io.disconnect();io=null;scrollFn&&removeEventListener('scroll',scrollFn);scrollFn=null}
+function watch(fn){unwatch();const s=$('#sentinel');if(!s)return;
+ if('IntersectionObserver'in window){io=new IntersectionObserver(e=>{if(e[0].isIntersecting){fn();if(io){io.unobserve(s);io.observe(s)}}},{rootMargin:'900px'});io.observe(s)}
+ else{scrollFn=()=>{innerHeight+scrollY>document.body.scrollHeight-900&&fn()};addEventListener('scroll',scrollFn,{passive:true});fn()}}
+const append=html=>{const t=document.createElement('template');t.innerHTML=html;$('#list').append(t.content)};
+/* ---------- discovery feed: cursor = next ID, 10 per batch ---------- */
+function feed(){app.innerHTML='<div id="list"></div><div id="sentinel"></div><div class="state" id="st" role="status"></div>';let cur=1n,busy=false;
+ watch(()=>{if(busy||!$('#st'))return;busy=true;try{let h='';for(let i=0;i<10;i++)h+=card(profile(String(cur++)));append(h);$('#st').textContent=''}
+  catch{$('#st').innerHTML='Failed to load. <button id="rt">Retry</button>';$('#rt').onclick=()=>{busy=false;feed()}}finally{busy=false}})}
+/* ---------- profile view ---------- */
+function view(id){const p=profile(id);unwatch();
  app.innerHTML=`<p><a href="#/">← Universe</a></p>${card(p,true)}<div class="card" style="--acc:${p.acc}"><div class="row"><button id="fo" aria-pressed="${follows.has(id)}">${follows.has(id)?'Following':'Follow'}</button><button disabled title="Messaging needs a backend that this prototype does not have">Message (needs backend)</button></div>
  <p class="meta">${p.followers+(follows.has(id)?1:0)} followers · joined year ${p.joined} · interests: ${esc(p.interests.join(', '))}</p></div>
  <section aria-label="Posts" class="card" style="--acc:${p.acc}"><h3>Archive</h3>${p.posts.map(x=>`<div class="post"><p>${esc(x.text)}</p><div class="meta">Post ${x.id} · ${fmtDay(x.day)} · <button data-r="${x.id}" aria-pressed="${reacted.has(x.id)}" style="min-height:32px">🔥 ${x.reactions+(reacted.has(x.id)?1:0)}</button></div></div>`).join('')}</section>`;
- $('#fo').onclick=e=>{follows.has(id)?follows.delete(id):follows.add(id);store.set('hf_follow',[...follows]);view(id)};
+ $('#fo').onclick=()=>{follows.has(id)?follows.delete(id):follows.add(id);store.set('hf_follow',[...follows]);view(id)};
  app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const k=b.dataset.r;reacted.has(k)?reacted.delete(k):reacted.add(k);store.set('hf_react',[...reacted]);view(id)});app.focus({preventScroll:true})}
-/* ---- Search: digits = exact ID (BigInt-safe); text keeps scanning IDs in small time slices until matches are found ---- */
+/* ---------- search ---------- */
+function paged(ids,head){unwatch();app.innerHTML=head+`<div class="state" role="status">${ids.length} profile(s) found</div><div id="list"></div><div id="sentinel"></div>`;let i=0;
+ watch(()=>{if(i>=ids.length){unwatch();return}append(ids.slice(i,i+15).map(x=>card(profile(x))).join(''));i+=15})}
 let sq=null;
-function search(q){q=q.trim();io&&io.disconnect();sq=null;if(!q)return location.hash='#/';
- const head=`<p><a href="#/">← Universe</a></p>`;
- if(/^\d+$/.test(q)){const id=BigInt(q).toString();app.innerHTML=head+(id==='0'?'<div class="state">No profile has ID 0.</div>':card(profile(id)));return}
- const tokens=q.toLowerCase().replace(/^@/,'').split(/\s+/).filter(Boolean);
- app.innerHTML=head+'<div id="sres"></div><div class="state" id="sst" role="status"></div>';
- sq={tokens,next:1,limit:100000,found:0};scan(sq)}
-function scan(s){if(sq!==s||!$('#sres'))return;const t0=performance.now(),box=$('#sres'),st=$('#sst');let h='';
- while(s.next<=s.limit&&performance.now()-t0<12){const p=profile(String(s.next++));
-  const hay=[p.name,p.username,p.id,p.rank,p.loc,p.aff,p.role,p.interests[0]].join(' ').toLowerCase();
-  if(s.tokens.every(t=>hay.includes(t))){s.found++;h+=card(p)}}
- if(h){const t=document.createElement('template');t.innerHTML=h;box.append(t.content)}
- if(s.found>=12||s.next>s.limit){const done=s.next>s.limit;
-  st.innerHTML=(s.found?s.found+' match(es) found. ':'No match yet. ')+'Searched profile IDs up to '+(s.next-1)+'. <button id="sm">Keep searching</button>';
-  $('#sm').onclick=()=>{s.limit=s.next-1+100000;if(s.found>=12)s.found=0;st.textContent='Searching…';scan(s)};return}
- st.textContent='Searching… checked '+(s.next-1)+' profiles, '+s.found+' found';setTimeout(()=>scan(s),0)}
+function search(q){q=q.trim();unwatch();sq=null;if(!q)return location.hash='#/';const head='<p><a href="#/">← Universe</a></p>';
+ if(/^\d+$/.test(q)){const id=BigInt(q).toString();return id==='0'?(app.innerHTML=head+'<div class="state">No profile has ID 0.</div>'):paged([id],head)}
+ const um=q.match(/^@?([a-z]+)_([0-9a-z]+)$/i);
+ if(um){const id=b36(um[2]);if(id>0n){const p=profile(id.toString());if(p.username===um[1].toLowerCase()+'_'+um[2].toLowerCase()||p.username.split('_')[0]===um[1].toLowerCase())return paged([p.id],head)}}
+ const tokens=q.toLowerCase().replace(/^@/,'').split(/\s+/).filter(Boolean),ids=nameSearch(tokens);
+ if(ids.length)return paged(ids,head);
+ /* no name matched: fall back to rank / place / affiliation / role, scanned in short time slices */
+ app.innerHTML=head+'<div id="list"></div><div class="state" id="sst" role="status"></div>';sq={tokens,next:1,limit:100000,found:0};scan(sq)}
+function scan(s){if(sq!==s||!$('#list'))return;const t0=performance.now(),st=$('#sst');let h='';
+ while(s.next<=s.limit&&performance.now()-t0<12){const p=profile(String(s.next++)),hay=[p.rank,p.loc,p.aff,p.role,p.interests[0]].join(' ').toLowerCase();if(s.tokens.every(t=>hay.includes(t))){s.found++;h+=card(p)}if(s.found>=30)break}
+ if(h)append(h);
+ if(s.found>=30||s.next>s.limit){st.innerHTML=(s.found?'Showing '+s.found+' match(es). ':'Nothing matches that. ')+'Searched IDs up to '+(s.next-1)+'. <button id="sm">Keep searching</button>';$('#sm').onclick=()=>{s.limit=s.next-1+100000;s.found=0;st.textContent='Searching…';scan(s)};return}
+ st.textContent='Searching… '+(s.next-1)+' checked, '+s.found+' found';setTimeout(()=>scan(s),0)}
 function route(){const m=location.hash.match(/^#\/p\/(\d+)$/);m&&m[1]!=='0'?view(BigInt(m[1]).toString()):feed()}
 addEventListener('hashchange',route);$('#sf').onsubmit=e=>{e.preventDefault();search($('#q').value)};route();
-/* ---- Embers: ~30 canvas particles, paused when hidden or reduced motion ---- */
+/* ---------- embers ---------- */
 (()=>{const c=$('#embers'),x=c.getContext('2d');if(!x||matchMedia('(prefers-reduced-motion:reduce)').matches)return;let w,h,P=[];
  const rs=()=>{w=c.width=innerWidth;h=c.height=innerHeight};rs();addEventListener('resize',rs);
  for(let i=0;i<30;i++)P.push({x:Math.random()*w,y:Math.random()*h,s:Math.random()*1.6+.4,v:Math.random()*.4+.15});
