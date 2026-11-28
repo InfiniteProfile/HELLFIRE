@@ -21,7 +21,8 @@ const toRoman=n=>{let s='';for(const[r,v]of ROM)while(n>=v){s+=r;n-=v}return s};
 const fromRoman=s=>{s=s.toUpperCase();for(let n=2;n<4000;n++)if(toRoman(n)===s)return n;return 0};
 const parts=idx=>[Math.floor(idx/(NB*NC)),Math.floor(idx/NC)%NB,idx%NC];
 const nameAt=idx=>{const[a,b,c]=parts(idx);return A[a]+B[b]+(C[c]?' '+C[c]:'')};
-function nameOf(id){const j=BigInt(id)-1n,cyc=j/BigInt(N),k=Number(j%BigInt(N)),idx=(MUL*k+OFF)%N,[a,b]=parts(idx);
+function nameOf(id){if(isCustom(id)){const n=decodeName(id)||'?';return{name:titleCase(n),first:n.split(' ')[0],username:n.replace(/ /g,'_')+'__c'}}
+ const j=BigInt(id)-1n,cyc=j/BigInt(N),k=Number(j%BigInt(N)),idx=(MUL*k+OFF)%N,[a,b]=parts(idx);
  let name=nameAt(idx);if(cyc>0n)name+=' '+(cyc<4000n?toRoman(Number(cyc)+1):(cyc+1n).toString());return{name,first:A[a]+B[b]}}
 let NAMES=null;const names=()=>NAMES||(NAMES=Array.from({length:N},(_,i)=>nameAt(i).toLowerCase()));
 function nameSearch(tokens){tokens=tokens.slice();let cyc=0,last=tokens[tokens.length-1];
@@ -30,6 +31,14 @@ function nameSearch(tokens){tokens=tokens.slice();let cyc=0,last=tokens[tokens.l
  for(let i=0;i<N;i++){const n=all[i];if(!tokens.every(t=>n.includes(t)))continue;
   items.push({s:n===full?0:n.startsWith(full)?1:n.split(' ').some(w=>w.startsWith(tokens[0]))?2:3,k:(MINV*((i-OFF+N)%N))%N})}
  items.sort((x,y)=>x.s-y.s||x.k-y.k);const base=BigInt(cyc)*BigInt(N)+1n;return items.map(x=>(BigInt(x.k)+base).toString())}
+const CBASE=10n**40n,CB=1114113n;
+const isCustom=id=>BigInt(id)>=CBASE;
+const cleanName=q=>q.normalize('NFC').replace(/^@/,'').trim().replace(/\s+/g,' ').toLowerCase();
+const validName=q=>q.length>0&&q.length<=24&&/^[\p{L}\p{M}\p{N} '\-]+$/u.test(q);
+const titleCase=n=>n.replace(/(^|[ \-'])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
+function customId(q){let v=0n;for(const ch of q)v=v*CB+BigInt(ch.codePointAt(0)+1);return(CBASE+v).toString()}
+function decodeName(id){let v=BigInt(id)-CBASE;if(v<=0n)return null;const a=[];while(v>0n){const d=v%CB;if(d===0n)return null;a.push(String.fromCodePoint(Number(d)-1));v/=CB}return a.reverse().join('')}
+const idOk=id=>!isCustom(id)||decodeName(id)!==null;
 const b36=s=>{let v=0n;for(const c of s.toLowerCase())v=v*36n+BigInt(parseInt(c,36));return v};
 /* ---------- roles & content ---------- */
 const PLACES=['Cinderhold','the Obsidian Reach','Vael Marrow','the Ninth Furnace','Ash Cathedral','Gravewind Pass','Saltglass Flats','Fort Kharn','the Sunken Foundry'];
@@ -53,13 +62,13 @@ const INT=['maps','siege craft','bells','poison lore','ash gardening','cipher ga
 const M=RK.length*3*PLACES.length*AFF.length*INT.length;let MUL2=4999;while(gcd(MUL2,M)!==1)MUL2++;const MINV2=inv(MUL2,M),OFF2=777;
 function attrsOfG(g){let x=g;const interest=INT[x%8];x=Math.floor(x/8);let aff=AFF[x%7];x=Math.floor(x/7);const loc=PLACES[x%9];x=Math.floor(x/9);const ri=x%3;x=Math.floor(x/3);const role=RK[x];
  return{role,rank:ROLES[role].ranks[ri],loc,aff:role==='Wanderer'?'Unaffiliated':aff,interest}}
-const gOf=id=>(MUL2*Number((BigInt(id)-1n)%BigInt(M))+OFF2)%M;
+const gOf=id=>isCustom(id)?seed('G'+id)%M:(MUL2*Number((BigInt(id)-1n)%BigInt(M))+OFF2)%M;
 const attrHay=g=>{const a=attrsOfG(g);return(a.role+' '+a.rank+' '+a.loc+' '+a.aff+' '+a.interest).toLowerCase()};
 const profCache=new Map();
 function profile(id){
  if(profCache.has(id))return profCache.get(id);
  const r=rng(seed('H'+id)),at=attrsOfG(gOf(id)),role=at.role,R=ROLES[role],nm=nameOf(id),bg=pick(r,BG);
- const p={id,role,name:nm.name,username:nm.first.toLowerCase()+'_'+BigInt(id).toString(36),rank:at.rank,loc:at.loc,aff:at.aff,
+ const p={id,role,name:nm.name,username:nm.username||nm.first.toLowerCase()+'_'+BigInt(id).toString(36),rank:at.rank,loc:at.loc,aff:at.aff,
   acc:R.c,verified:r()<.07,followers:Math.floor(r()*r()*9000),joined:1200+Math.floor(r()*300),interests:[at.interest],
   look:{sk:pick(r,SK),hc:pick(r,HC),ec:pick(r,EC),b1:bg[0],b2:bg[1],fr:pick(r,FR),br:Math.floor(r()*31)-12,m:Math.floor(r()*3),h:pick(r,HAIRS[role]),x:pick(r,EXTRAS[role])}};
  p.bio=`${p.rank} of ${p.aff}, stationed at ${p.loc}. ${pick(r,R.o).replace('{p}',p.loc)}`;
@@ -74,8 +83,9 @@ function makePosts(p,r,R){const out=[],used=new Set(),opens=new Set();let a=0;
 const portrait=p=>{const l=p.look;return`<div class="pt" role="img" aria-label="Portrait of ${esc(p.name)}" data-h="${l.h}" data-x="${l.x}" data-m="${l.m}" style="--sk:${l.sk};--hc:${l.hc};--ec:${l.ec};--b1:${l.b1};--b2:${l.b2};--cl:${p.acc};--fr:${l.fr};--br:${l.br}deg"><i class="hn"></i><i class="sh"></i><i class="nk"></i><i class="hb"></i><i class="fc"><b class="ey l"></b><b class="ey r"></b><b class="bw l"></b><b class="bw r"></b><b class="ns"></b><b class="mt"></b><b class="ex"></b></i><i class="hf"></i></div>`};
 const fmtDay=d=>`Day ${d} of the Cinder Calendar`;
 const follows=new Set(store.get('hf_follow',[])),reacted=new Set(store.get('hf_react',[]));
+const shortId=id=>id.length>22?id.slice(0,10)+'…'+id.slice(-6):id;
 const card=(p,big)=>`<article class="card ${big?'big':''}" style="--acc:${p.acc}"><div class="row">${portrait(p)}<div><${big?'h1':'h2'}><a href="#/p/${p.id}">${esc(p.name)}</a>${p.verified?' <span title="Verified by the Ledger Corps">✔</span>':''}</${big?'h1':'h2'}>
-<div class="meta">@${esc(p.username)} · ID ${p.id} · ${esc(p.rank)} · ${esc(p.loc)}</div></div></div><p>${esc(p.bio)}</p><span class="tag">${esc(p.role)}</span><span class="tag">${esc(p.aff)}</span></article>`;
+<div class="meta">@${esc(p.username)} · <span title="${p.id}">ID ${shortId(p.id)}</span> · ${esc(p.rank)} · ${esc(p.loc)}</div></div></div><p>${esc(p.bio)}</p><span class="tag">${esc(p.role)}</span><span class="tag">${esc(p.aff)}</span></article>`;
 /* ---------- infinite loading helper (re-observes so a still-visible sentinel keeps loading) ---------- */
 let io=null,scrollFn=null;
 function unwatch(){io&&io.disconnect();io=null;scrollFn&&removeEventListener('scroll',scrollFn);scrollFn=null}
@@ -107,17 +117,23 @@ function attrSource(tokens,nameIds){ // lazy, infinite, ordered by ID; no scanni
  const R=[];for(let g=0;g<M;g++){const h=attrHay(g);if(tokens.every(t=>h.includes(t)))R.push((MINV2*((g-OFF2+M)%M))%M)}
  R.sort((x,y)=>x-y);if(!R.length)return null;let c=0,i=0;
  return n=>{const out=[];while(out.length<n){out.push((BigInt(c)*BigInt(M)+BigInt(R[i])+1n).toString());if(++i>=R.length){i=0;c++}}return out}}
+let VOCAB=null;const vocab=()=>VOCAB||(VOCAB=new Set([...RK,...Object.values(ROLES).flatMap(r=>r.ranks),...PLACES,...AFF,...INT].flatMap(x=>x.toLowerCase().split(' '))));
 function search(q){q=q.trim();unwatch();const head='<p><a href="#/">← Universe</a></p>';
- if(/^\d+$/.test(q)){const id=BigInt(q).toString();return id==='0'?(app.innerHTML=head+'<div class="state">No profile has ID 0.</div>'):paged([id],head)}
+ if(/^\d+$/.test(q)){const id=BigInt(q).toString();return id==='0'||!idOk(id)?(app.innerHTML=head+'<div class="state">No profile has that ID.</div>'):paged([id],head)}
  const um=q.match(/^@?([a-z]+)_([0-9a-z]+)$/i);
  if(um){const id=b36(um[2]);if(id>0n){const p=profile(id.toString());if(p.username.split('_')[0]===um[1].toLowerCase())return paged([p.id],head)}}
  const tokens=q.toLowerCase().replace(/^@/,'').split(/\s+/).filter(Boolean),all=names();
- let ids=nameSearch(tokens);if(ids.length)return paged(ids,head);
+ let ids=nameSearch(tokens);const cn=cleanName(q);
+ if(ids.length&&profile(ids[0]).name.toLowerCase()===cn)return paged(ids,head); /* exact existing name */
+ if(validName(cn)&&!tokens.some(t=>vocab().has(t))){ /* any typed name exists: show exactly that profile first */
+  const cid=customId(cn),rest=(ids.length?ids:closest(tokens.join(''))).slice(0,30);
+  return paged([cid,...rest],head,'Profile “'+titleCase(cn)+'” — exact match first, similar names below')}
+ if(ids.length)return paged(ids,head);
  const nt=tokens.filter(t=>all.some(n=>n.includes(t))),at=tokens.filter(t=>!nt.includes(t));
  if(nt.length&&at.length){const base=nameSearch(nt);if(base.length){const src=attrSource(at,base);if(src)return paged(src,head)}}
  else if(!nt.length){const src=attrSource(tokens);if(src)return paged(src,head)}
  const cl=closest(tokens.join(''));paged(cl,head,'No exact match for “'+q+'”. Closest names:')}
-function route(){const m=location.hash.match(/^#\/p\/(\d+)$/);m&&m[1]!=='0'?view(BigInt(m[1]).toString()):feed()}
+function route(){const m=location.hash.match(/^#\/p\/(\d+)$/);m&&m[1]!=='0'&&idOk(m[1])?view(BigInt(m[1]).toString()):feed()}
 addEventListener('hashchange',route);let qt;const run=()=>{const v=$('#q').value.trim();if(!v){return location.hash==='#/'||!location.hash?feed():(location.hash='#/')}search(v)};
 $('#sf').onsubmit=e=>{e.preventDefault();clearTimeout(qt);run()};$('#q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(run,150)});route();
 /* ---------- embers ---------- */
