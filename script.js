@@ -21,7 +21,7 @@ const toRoman=n=>{let s='';for(const[r,v]of ROM)while(n>=v){s+=r;n-=v}return s};
 const fromRoman=s=>{s=s.toUpperCase();for(let n=2;n<4000;n++)if(toRoman(n)===s)return n;return 0};
 const parts=idx=>[Math.floor(idx/(NB*NC)),Math.floor(idx/NC)%NB,idx%NC];
 const nameAt=idx=>{const[a,b,c]=parts(idx);return A[a]+B[b]+(C[c]?' '+C[c]:'')};
-function nameOf(id){if(isCustom(id)){const n=decodeName(id)||'?';return{name:titleCase(n),first:n.split(' ')[0],username:n.replace(/ /g,'_')+'__c'}}
+function nameOf(id){if(isCustom(id)){const c=decodeCustom(id)||{name:'?',twin:0n},n=c.name;return{name:titleCase(n),first:n.split(' ')[0],username:n.replace(/ /g,'_')+(c.twin?'__'+c.twin.toString(36):'')}}
  const j=BigInt(id)-1n,cyc=j/BigInt(N),k=Number(j%BigInt(N)),idx=(MUL*k+OFF)%N,[a,b]=parts(idx);
  let name=nameAt(idx);if(cyc>0n)name+=' '+(cyc<4000n?toRoman(Number(cyc)+1):(cyc+1n).toString());return{name,first:A[a]+B[b]}}
 let NAMES=null;const names=()=>NAMES||(NAMES=Array.from({length:N},(_,i)=>nameAt(i).toLowerCase()));
@@ -36,9 +36,14 @@ const isCustom=id=>BigInt(id)>=CBASE;
 const cleanName=q=>q.normalize('NFC').replace(/^@/,'').trim().replace(/\s+/g,' ').toLowerCase();
 const validName=q=>q.length>0&&q.length<=24&&/^[\p{L}\p{M}\p{N} '\-]+$/u.test(q);
 const titleCase=n=>n.replace(/(^|[ \-'])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
-function customId(q){let v=0n;for(const ch of q)v=v*CB+BigInt(ch.codePointAt(0)+1);return(CBASE+v).toString()}
-function decodeName(id){let v=BigInt(id)-CBASE;if(v<=0n)return null;const a=[];while(v>0n){const d=v%CB;if(d===0n)return null;a.push(String.fromCodePoint(Number(d)-1));v/=CB}return a.reverse().join('')}
-const idOk=id=>!isCustom(id)||decodeName(id)!==null;
+/* Every possible name exists at a fixed place in the universe. ID = CBASE + t*CB^(len+1) + v,
+   v = the name's characters read as base-CB digits (never 0), t = "twin number" (0 = plain @name, 1 = @name__1 ...).
+   Finding a name = computing its place, so it takes the same few steps for "ab" or "fghytr". */
+function customId(q,t=0){let v=0n,w=1n;for(const ch of q){v=v*CB+BigInt(ch.codePointAt(0)+1);w*=CB}return(CBASE+BigInt(t)*w*CB+v).toString()}
+function decodeCustom(id){let v=BigInt(id)-CBASE;if(v<=0n)return null;const a=[];
+ while(v>0n){const d=v%CB;if(d===0n)return a.length?{name:a.reverse().join(''),twin:v/CB}:null;a.push(String.fromCodePoint(Number(d)-1));v/=CB}
+ return a.length?{name:a.reverse().join(''),twin:0n}:null}
+const idOk=id=>{if(!isCustom(id))return true;const c=decodeCustom(id);return !!c&&validName(c.name)&&cleanName(c.name)===c.name};
 const b36=s=>{let v=0n;for(const c of s.toLowerCase())v=v*36n+BigInt(parseInt(c,36));return v};
 /* ---------- roles & content ---------- */
 const PLACES=['Cinderhold','the Obsidian Reach','Vael Marrow','the Ninth Furnace','Ash Cathedral','Gravewind Pass','Saltglass Flats','Fort Kharn','the Sunken Foundry'];
@@ -107,32 +112,37 @@ function view(id){const p=profile(id);unwatch();
 /* ---------- search ---------- */
 function paged(src,head,msg){unwatch();const arr=Array.isArray(src);app.innerHTML=head+`<div class="state" role="status">${esc(msg||(arr?src.length+' profile(s) found':'Matches (scroll for more)'))}</div><div id="list"></div><div id="sentinel"></div>`;let i=0,done=false;
  watch(()=>{if(done)return;const ids=arr?src.slice(i,i+15):src(15);i+=15;if(!ids.length||(arr&&i>=src.length))done=true;if(ids.length)append(ids.map(x=>card(profile(x))).join(''));if(done)unwatch()})}
-const strip=n=>n.replace(/ /g,'');let NAMES2=null;
-function lev(a,b){let p=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]}
-function closest(q){const all=names();NAMES2=NAMES2||all.map(strip);const L=q.length,sc=[];
- for(let i=0;i<N;i++){const n=NAMES2[i];sc.push({d:Math.min(lev(q,n),lev(q,n.slice(0,L+1))),i})}
- sc.sort((x,y)=>x.d-y.d||x.i-y.i);return sc.slice(0,30).map(x=>(BigInt((MINV*((x.i-OFF+N)%N))%N)+1n).toString())}
 function attrSource(tokens,nameIds){ // lazy, infinite, ordered by ID; no scanning
  if(nameIds){let cyc=0;return n=>{const out=[];while(out.length<n&&cyc<400){for(const id of nameIds){const x=(BigInt(id)+BigInt(cyc)*BigInt(N)).toString(),h=attrHay(gOf(x));if(tokens.every(t=>h.includes(t)))out.push(x)}cyc++}return out}}
  const R=[];for(let g=0;g<M;g++){const h=attrHay(g);if(tokens.every(t=>h.includes(t)))R.push((MINV2*((g-OFF2+M)%M))%M)}
  R.sort((x,y)=>x-y);if(!R.length)return null;let c=0,i=0;
  return n=>{const out=[];while(out.length<n){out.push((BigInt(c)*BigInt(M)+BigInt(R[i])+1n).toString());if(++i>=R.length){i=0;c++}}return out}}
 let VOCAB=null;const vocab=()=>VOCAB||(VOCAB=new Set([...RK,...Object.values(ROLES).flatMap(r=>r.ranks),...PLACES,...AFF,...INT].flatMap(x=>x.toLowerCase().split(' '))));
-function search(q){q=q.trim();unwatch();const head='<p><a href="#/">← Universe</a></p>';
- if(/^\d+$/.test(q)){const id=BigInt(q).toString();return id==='0'||!idOk(id)?(app.innerHTML=head+'<div class="state">No profile has that ID.</div>'):paged([id],head)}
- const um=q.match(/^@?([a-z]+)_([0-9a-z]+)$/i);
- if(um){const id=b36(um[2]);if(id>0n){const p=profile(id.toString());if(p.username.split('_')[0]===um[1].toLowerCase())return paged([p.id],head)}}
- const tokens=q.toLowerCase().replace(/^@/,'').split(/\s+/).filter(Boolean),all=names();
- let ids=nameSearch(tokens);const cn=cleanName(q);
+/* exact username -> id (or null). Generated: first_base36id. Typed names: name_with_underscores[__twin36] */
+function byHandle(h){let m=h.match(/^([a-z]+)_([0-9a-z]+)$/);
+ if(m){const id=b36(m[2]);if(id>0n&&!isCustom(id.toString())){const p=profile(id.toString());if(p.username===h)return p.id}}
+ m=h.match(/^([^_]+(?:_[^_]+)*)(?:__([0-9a-z]+))?$/);if(!m)return null;
+ const name=m[1].replace(/_/g,' '),twin=m[2]===undefined?0n:b36(m[2]);
+ if(m[2]!==undefined&&twin===0n)return null;
+ return validName(name)&&cleanName(name)===name?customId(name,twin):null}
+function search(q){q=q.trim();unwatch();const head='<p><a href="#/">← Universe</a></p>',none=t=>{app.innerHTML=head+'<div class="state">'+esc(t)+'</div>'};
+ /* 1. digits only -> that profile ID ("1 1" = 11) */
+ if(/^\d+(\s+\d+)*$/.test(q)){const id=BigInt(q.replace(/\s+/g,'')).toString();return id==='0'||!idOk(id)?none('No profile has that ID.'):paged([id],head)}
+ /* 2. @handle (or anything with _) -> exactly that username, one profile */
+ if(q[0]==='@'||q.includes('_')){const h=q.replace(/^@/,'').trim().replace(/\s+/g,'_').toLowerCase(),id=byHandle(h);
+  return id?paged([id],head,'Exact username @'+h):none('No such username. Names use letters, digits, spaces, \u2019 and -, up to 24 characters.')}
+ /* 3. plain text -> profiles with that NAME, and the usernames of that name (name, name__1, name__2 ... never ends) */
+ const tokens=q.toLowerCase().split(/\s+/).filter(Boolean),all=names(),cn=cleanName(q);
+ const ids=nameSearch(tokens);
  if(ids.length&&profile(ids[0]).name.toLowerCase()===cn)return paged(ids,head); /* exact existing name */
- if(validName(cn)&&!tokens.some(t=>vocab().has(t))){ /* any typed name exists: show exactly that profile first */
-  const cid=customId(cn),rest=(ids.length?ids:closest(tokens.join(''))).slice(0,30);
-  return paged([cid,...rest],head,'Profile “'+titleCase(cn)+'” — exact match first, similar names below')}
+ if(validName(cn)&&!tokens.some(t=>vocab().has(t))){
+  const lead=[customId(cn,0),...ids.slice(0,30)];let li=0,t=1;
+  return paged(n=>{const out=[];while(out.length<n&&li<lead.length)out.push(lead[li++]);while(out.length<n)out.push(customId(cn,t++));return out},head,'Profiles named \u201c'+titleCase(cn)+'\u201d \u2014 usernames @'+cn.replace(/ /g,'_')+', @'+cn.replace(/ /g,'_')+'__1, @'+cn.replace(/ /g,'_')+'__2 \u2026 (scroll, it never ends)')}
  if(ids.length)return paged(ids,head);
  const nt=tokens.filter(t=>all.some(n=>n.includes(t))),at=tokens.filter(t=>!nt.includes(t));
  if(nt.length&&at.length){const base=nameSearch(nt);if(base.length){const src=attrSource(at,base);if(src)return paged(src,head)}}
  else if(!nt.length){const src=attrSource(tokens);if(src)return paged(src,head)}
- const cl=closest(tokens.join(''));paged(cl,head,'No exact match for “'+q+'”. Closest names:')}
+ none('No profile matches \u201c'+q+'\u201d.')}
 function route(){const m=location.hash.match(/^#\/p\/(\d+)$/);m&&m[1]!=='0'&&idOk(m[1])?view(BigInt(m[1]).toString()):feed()}
 addEventListener('hashchange',route);let qt;const run=()=>{const v=$('#q').value.trim();if(!v){return location.hash==='#/'||!location.hash?feed():(location.hash='#/')}search(v)};
 $('#sf').onsubmit=e=>{e.preventDefault();clearTimeout(qt);run()};$('#q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(run,150)});route();
