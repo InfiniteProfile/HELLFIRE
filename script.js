@@ -92,21 +92,25 @@ function view(id){const p=profile(id);unwatch();
 function paged(ids,head){unwatch();app.innerHTML=head+`<div class="state" role="status">${ids.length} profile(s) found</div><div id="list"></div><div id="sentinel"></div>`;let i=0;
  watch(()=>{if(i>=ids.length){unwatch();return}append(ids.slice(i,i+15).map(x=>card(profile(x))).join(''));i+=15})}
 let sq=null;
-function search(q){q=q.trim();unwatch();sq=null;if(!q)return location.hash='#/';const head='<p><a href="#/">← Universe</a></p>';
+function search(q){q=q.trim();unwatch();sq=null;const head='<p><a href="#/">← Universe</a></p>';
  if(/^\d+$/.test(q)){const id=BigInt(q).toString();return id==='0'?(app.innerHTML=head+'<div class="state">No profile has ID 0.</div>'):paged([id],head)}
  const um=q.match(/^@?([a-z]+)_([0-9a-z]+)$/i);
- if(um){const id=b36(um[2]);if(id>0n){const p=profile(id.toString());if(p.username===um[1].toLowerCase()+'_'+um[2].toLowerCase()||p.username.split('_')[0]===um[1].toLowerCase())return paged([p.id],head)}}
+ if(um){const id=b36(um[2]);if(id>0n){const p=profile(id.toString());if(p.username.split('_')[0]===um[1].toLowerCase())return paged([p.id],head)}}
  const tokens=q.toLowerCase().replace(/^@/,'').split(/\s+/).filter(Boolean),ids=nameSearch(tokens);
  if(ids.length)return paged(ids,head);
- /* no name matched: fall back to rank / place / affiliation / role, scanned in short time slices */
- app.innerHTML=head+'<div id="list"></div><div class="state" id="sst" role="status"></div>';sq={tokens,next:1,limit:100000,found:0};scan(sq)}
+ /* no name matched: rank / place / affiliation / role. Scans automatically in short time slices,
+    pauses after 30 results and resumes by itself as you scroll. */
+ app.innerHTML=head+'<div id="list"></div><div id="sentinel"></div><div class="state" id="sst" role="status"></div>';
+ sq={tokens,next:1,limit:1000000,found:0,target:30};watch(()=>{if(sq&&sq.paused){sq.paused=false;sq.target=sq.found+30;scan(sq)}});scan(sq)}
 function scan(s){if(sq!==s||!$('#list'))return;const t0=performance.now(),st=$('#sst');let h='';
- while(s.next<=s.limit&&performance.now()-t0<12){const p=profile(String(s.next++)),hay=[p.rank,p.loc,p.aff,p.role,p.interests[0]].join(' ').toLowerCase();if(s.tokens.every(t=>hay.includes(t))){s.found++;h+=card(p)}if(s.found>=30)break}
+ while(s.next<=s.limit&&s.found<s.target&&performance.now()-t0<12){const p=profile(String(s.next++)),hay=[p.rank,p.loc,p.aff,p.role,p.interests[0]].join(' ').toLowerCase();if(s.tokens.every(t=>hay.includes(t))){s.found++;h+=card(p)}}
  if(h)append(h);
- if(s.found>=30||s.next>s.limit){st.innerHTML=(s.found?'Showing '+s.found+' match(es). ':'Nothing matches that. ')+'Searched IDs up to '+(s.next-1)+'. <button id="sm">Keep searching</button>';$('#sm').onclick=()=>{s.limit=s.next-1+100000;s.found=0;st.textContent='Searching…';scan(s)};return}
- st.textContent='Searching… '+(s.next-1)+' checked, '+s.found+' found';setTimeout(()=>scan(s),0)}
+ if(s.next>s.limit){st.textContent=s.found?'Showing all '+s.found+' matches.':'Nothing matches that in the first '+s.limit+' profiles.';return}
+ if(s.found>=s.target){s.paused=true;st.textContent=s.found+' matches so far. Scroll for more.';return}
+ st.textContent='Searching… '+(s.next-1)+' profiles checked, '+s.found+' found';setTimeout(()=>scan(s),0)}
 function route(){const m=location.hash.match(/^#\/p\/(\d+)$/);m&&m[1]!=='0'?view(BigInt(m[1]).toString()):feed()}
-addEventListener('hashchange',route);$('#sf').onsubmit=e=>{e.preventDefault();search($('#q').value)};route();
+addEventListener('hashchange',route);let qt;const run=()=>{const v=$('#q').value.trim();if(!v){sq=null;return location.hash==='#/'||!location.hash?feed():(location.hash='#/')}search(v)};
+$('#sf').onsubmit=e=>{e.preventDefault();clearTimeout(qt);run()};$('#q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(run,150)});route();
 /* ---------- embers ---------- */
 (()=>{const c=$('#embers'),x=c.getContext('2d');if(!x||matchMedia('(prefers-reduced-motion:reduce)').matches)return;let w,h,P=[];
  const rs=()=>{w=c.width=innerWidth;h=c.height=innerHeight};rs();addEventListener('resize',rs);
