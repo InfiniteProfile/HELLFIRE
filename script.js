@@ -30,7 +30,7 @@ function profile(id){ // id: decimal string
   p={id,role,name,username:(first.toLowerCase()+'_'+BigInt(id).toString(36)),rank:pick(r,R.ranks),loc:pick(r,PLACES),aff:role==='Wanderer'?'Unaffiliated':pick(r,AFF),
    acc:R.c,verified:r()<.07,followers:Math.floor(r()*r()*9000),joined:1200+Math.floor(r()*300),interests:[pick(r,['maps','siege craft','bells','poison lore','ash gardening','cipher games','old songs','blackened steel'])]};
  p.bio=`${p.rank} of ${p.aff}, stationed at ${p.loc}. ${pick(r,R.o).replace('{p}',p.loc)}`;
- p.posts=makePosts(p,r,R);profCache.set(id,p);if(profCache.size>400)profCache.delete(profCache.keys().next().value);return p}
+ let _p;Object.defineProperty(p,'posts',{get(){return _p||(_p=makePosts(p,r,R))}});profCache.set(id,p);if(profCache.size>400)profCache.delete(profCache.keys().next().value);return p}
 function makePosts(p,r,R){const out=[],used=new Set(),opens=new Set();let a=0;
  while(out.length<5&&a++<40){const o=pick(r,R.o).replace('{p}',p.loc),m=pick(r,R.m).replace('{p}',pick(r,PLACES)),e=pick(r,R.e),t=`${o} ${m} ${e}`;
   if(used.has(t)||opens.has(o))continue;used.add(t);opens.add(o);
@@ -57,11 +57,23 @@ function view(id){const p=profile(id);io&&io.disconnect();
  <section aria-label="Posts" class="card" style="--acc:${p.acc}"><h3>Archive</h3>${p.posts.map(x=>`<div class="post"><p>${esc(x.text)}</p><div class="meta">Post ${x.id} · ${fmtDay(x.day)} · <button data-r="${x.id}" aria-pressed="${reacted.has(x.id)}" style="min-height:32px">🔥 ${x.reactions+(reacted.has(x.id)?1:0)}</button></div></div>`).join('')}</section>`;
  $('#fo').onclick=e=>{follows.has(id)?follows.delete(id):follows.add(id);store.set('hf_follow',[...follows]);view(id)};
  app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const k=b.dataset.r;reacted.has(k)?reacted.delete(k):reacted.add(k);store.set('hf_react',[...reacted]);view(id)});app.focus({preventScroll:true})}
-/* ---- Search: digits = exact ID (BigInt-safe); text scans IDs 1..3000 ---- */
-function search(q){q=q.trim();io&&io.disconnect();if(!q)return location.hash='#/';
- let res=[];if(/^\d+$/.test(q)){const id=BigInt(q).toString();if(id!=='0')res=[profile(id)]}
- else{const n=q.toLowerCase().replace(/^@/,'');for(let i=1;i<=3000&&res.length<30;i++){const p=profile(String(i));if([p.name,p.username,p.rank,p.loc,p.aff,p.role,p.interests[0]].some(v=>v.toLowerCase().includes(n))||p.posts.some(x=>x.text.toLowerCase().includes(n)))res.push(p)}}
- app.innerHTML=`<p><a href="#/">← Universe</a></p><div class="state" role="status">${res.length?res.length+' result(s) for “'+esc(q)+'”':'No profile matches “'+esc(q)+'”.'}</div>`+res.map(p=>card(p)).join('')}
+/* ---- Search: digits = exact ID (BigInt-safe); text keeps scanning IDs in small time slices until matches are found ---- */
+let sq=null;
+function search(q){q=q.trim();io&&io.disconnect();sq=null;if(!q)return location.hash='#/';
+ const head=`<p><a href="#/">← Universe</a></p>`;
+ if(/^\d+$/.test(q)){const id=BigInt(q).toString();app.innerHTML=head+(id==='0'?'<div class="state">No profile has ID 0.</div>':card(profile(id)));return}
+ const tokens=q.toLowerCase().replace(/^@/,'').split(/\s+/).filter(Boolean);
+ app.innerHTML=head+'<div id="sres"></div><div class="state" id="sst" role="status"></div>';
+ sq={tokens,next:1,limit:100000,found:0};scan(sq)}
+function scan(s){if(sq!==s||!$('#sres'))return;const t0=performance.now(),box=$('#sres'),st=$('#sst');let h='';
+ while(s.next<=s.limit&&performance.now()-t0<12){const p=profile(String(s.next++));
+  const hay=[p.name,p.username,p.id,p.rank,p.loc,p.aff,p.role,p.interests[0]].join(' ').toLowerCase();
+  if(s.tokens.every(t=>hay.includes(t))){s.found++;h+=card(p)}}
+ if(h){const t=document.createElement('template');t.innerHTML=h;box.append(t.content)}
+ if(s.found>=12||s.next>s.limit){const done=s.next>s.limit;
+  st.innerHTML=(s.found?s.found+' match(es) found. ':'No match yet. ')+'Searched profile IDs up to '+(s.next-1)+'. <button id="sm">Keep searching</button>';
+  $('#sm').onclick=()=>{s.limit=s.next-1+100000;if(s.found>=12)s.found=0;st.textContent='Searching…';scan(s)};return}
+ st.textContent='Searching… checked '+(s.next-1)+' profiles, '+s.found+' found';setTimeout(()=>scan(s),0)}
 function route(){const m=location.hash.match(/^#\/p\/(\d+)$/);m&&m[1]!=='0'?view(BigInt(m[1]).toString()):feed()}
 addEventListener('hashchange',route);$('#sf').onsubmit=e=>{e.preventDefault();search($('#q').value)};route();
 /* ---- Embers: ~30 canvas particles, paused when hidden or reduced motion ---- */
